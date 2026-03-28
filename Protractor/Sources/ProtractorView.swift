@@ -26,6 +26,9 @@ class ProtractorView: NSView {
     private let normalLineLength: CGFloat = 180
     private let extendMultipliers: [CGFloat] = [1.0, 1.5, 2.0]  // 延长倍数循环
 
+    // 圆盘旋转角度（仅影响刻度绘制，不影响指针）
+    private var diskRotation: CGFloat = 0  // 0, 90, 180, 270
+
     // 按钮
     private var transparencyButton: NSButton!
     private var copyButton: NSButton!
@@ -39,6 +42,9 @@ class ProtractorView: NSView {
 
     // 角度显示区域（用于点击检测）
     private var angleDisplayRect: NSRect = .zero
+
+    // 键盘监控
+    private var keyMonitor: Any?
 
     // MARK: - Initialization
 
@@ -98,10 +104,10 @@ class ProtractorView: NSView {
         copyButton.toolTip = "复制当前读数"
         addSubview(copyButton)
 
-        // 设置角度按钮
-        setAngleButton = createButton(title: "📐", action: #selector(setAngleAction))
+        // 旋转按钮
+        setAngleButton = createButton(title: "🔄", action: #selector(rotateAction))
         setAngleButton.frame = NSRect(x: startX + (buttonSize + spacing) * 2, y: buttonY, width: buttonSize, height: buttonSize)
-        setAngleButton.toolTip = "设置角度"
+        setAngleButton.toolTip = "旋转圆盘（逆时针90°）"
         addSubview(setAngleButton)
 
         // 退出按钮
@@ -217,6 +223,13 @@ class ProtractorView: NSView {
         NSApp.terminate(nil)
     }
 
+    @objc private func rotateAction() {
+        // 逆时针旋转90度（仅圆盘刻度，指针不动）
+        diskRotation -= 90
+        if diskRotation < 0 { diskRotation += 360 }
+        needsDisplay = true
+    }
+
     // MARK: - 绘图
 
     override func draw(_ dirtyRect: NSRect) {
@@ -259,16 +272,25 @@ class ProtractorView: NSView {
             context.fillPath()
         }
 
-        // 绘制外圈刻度（顺时针）
-        drawOuterScale(context: context, center: center, scaleColor: scaleColor)
+        // 绘制刻度（应用圆盘旋转）
+        if diskRotation != 0 {
+            context.saveGState()
+            context.translateBy(x: center.x, y: center.y)
+            context.rotate(by: diskRotation * .pi / 180)
+            context.translateBy(x: -center.x, y: -center.y)
+            // 刻度线旋转
+            drawOuterScale(context: context, center: center, scaleColor: scaleColor)
+            drawInnerScale(context: context, center: center, scaleColor: scaleColor)
+            context.restoreGState()
+            // 刻度数字保持水平，但位置跟随旋转后的刻度
+            drawScaleNumbersWithRotation(context: context, center: center, textColor: textColor, rotation: diskRotation)
+        } else {
+            drawOuterScale(context: context, center: center, scaleColor: scaleColor)
+            drawInnerScale(context: context, center: center, scaleColor: scaleColor)
+            drawScaleNumbers(context: context, center: center, textColor: textColor)
+        }
 
-        // 绘制内圈刻度（逆时针）
-        drawInnerScale(context: context, center: center, scaleColor: scaleColor)
-
-        // 绘制刻度数字
-        drawScaleNumbers(context: context, center: center, textColor: textColor)
-
-        // 绘制线条
+        // 绘制线条（指针不旋转）
         drawLines(context: context, center: center)
 
         // 显示角度
@@ -367,6 +389,44 @@ class ProtractorView: NSView {
         // 内圈数字（逆时针）
         for i in stride(from: 0, to: 360, by: 30) {
             let angle = -CGFloat(i) * .pi / 180 - .pi / 2
+            let text = "\(i)"
+            let size = text.size(withAttributes: attributes)
+            let point = CGPoint(
+                x: center.x + (innerRadius + 18) * cos(angle) - size.width / 2,
+                y: center.y + (innerRadius + 18) * sin(angle) - size.height / 2
+            )
+            text.draw(at: point, withAttributes: attributes)
+        }
+    }
+
+    // 刻度数字保持水平，但位置跟随旋转后的刻度
+    private func drawScaleNumbersWithRotation(context: CGContext, center: CGPoint, textColor: NSColor, rotation: CGFloat) {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: textColor
+        ]
+
+        // 外圈数字（顺时针）- 位置跟随旋转
+        // 原始公式: angle = i * pi/180 - pi/2  (i=0在6点钟位置)
+        // 旋转r度后: mark i 移动到位置 (i + r)
+        // 新角度: (i + r) * pi/180 - pi/2
+        for i in stride(from: 0, to: 360, by: 30) {
+            let angle = (CGFloat(i) + rotation) * .pi / 180 - .pi / 2
+            let text = "\(i)"
+            let size = text.size(withAttributes: attributes)
+            let point = CGPoint(
+                x: center.x + (outerRadius - 40) * cos(angle) - size.width / 2,
+                y: center.y + (outerRadius - 40) * sin(angle) - size.height / 2
+            )
+            text.draw(at: point, withAttributes: attributes)
+        }
+
+        // 内圈数字（逆时针）- 位置跟随旋转
+        // 原始公式: angle = -i * pi/180 - pi/2
+        // 旋转r度后: mark i 移动到位置 (i + r)（反向）
+        // 新角度: -(i + r) * pi/180 - pi/2
+        for i in stride(from: 0, to: 360, by: 30) {
+            let angle = -(CGFloat(i) + rotation) * .pi / 180 - .pi / 2
             let text = "\(i)"
             let size = text.size(withAttributes: attributes)
             let point = CGPoint(
@@ -505,7 +565,52 @@ class ProtractorView: NSView {
 
     // MARK: - 鼠标事件
 
+    // MARK: - 键盘事件
+
+    private func startKeyMonitoring() {
+        if keyMonitor != nil { return }
+
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self, self.window?.isKeyWindow == true else { return event }
+
+            let moveAmount: CGFloat = 1
+            var handled = true
+
+            switch event.keyCode {
+            case 0x00, 0x7B:  // A 或 左箭头
+                self.window?.setFrameOrigin(CGPoint(x: self.window!.frame.origin.x - moveAmount, y: self.window!.frame.origin.y))
+            case 0x01, 0x7D:  // S 或 下箭头
+                self.window?.setFrameOrigin(CGPoint(x: self.window!.frame.origin.x, y: self.window!.frame.origin.y - moveAmount))
+            case 0x02, 0x7C:  // D 或 右箭头
+                self.window?.setFrameOrigin(CGPoint(x: self.window!.frame.origin.x + moveAmount, y: self.window!.frame.origin.y))
+            case 0x0D, 0x7E:  // W 或 上箭头
+                self.window?.setFrameOrigin(CGPoint(x: self.window!.frame.origin.x, y: self.window!.frame.origin.y + moveAmount))
+            default:
+                handled = false
+            }
+
+            return handled ? nil : event
+        }
+    }
+
+    private func stopKeyMonitoring() {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        startKeyMonitoring()
+    }
+
     override func mouseDown(with event: NSEvent) {
+        // 确保视图成为第一响应者以接收键盘事件
+        window?.makeFirstResponder(self)
+
+        // 启动键盘监控
+        startKeyMonitoring()
+
         let location = convert(event.locationInWindow, from: nil)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
 
@@ -566,7 +671,6 @@ class ProtractorView: NSView {
                     line2ExtendLevel = (line2ExtendLevel + 1) % extendMultipliers.count
                 }
                 clickCountInSequence = 0
-                adjustWindowForPointerVisibility()
                 needsDisplay = true
                 return
             }
@@ -581,7 +685,7 @@ class ProtractorView: NSView {
             }
         } else {
             // 空白区域点击
-            // 双击刻线：双击0刻度线绿色指针归零，双击90/180/270刻线红色指针指向对应刻度
+            // 双击刻线：双击0刻度线红色指针归零，双击其他刻度线绿色指针指向对应刻度
             if clickCountInSequence == 2 {
                 // 计算点击位置对应的角度
                 let dx = location.x - center.x
@@ -599,9 +703,9 @@ class ProtractorView: NSView {
                     for target in targetAngles {
                         if abs(clickAngle - target) < 15 || abs(clickAngle - target - 360) < 15 || abs(clickAngle - target + 360) < 15 {
                             if target == 0 {
-                                line1Angle = 0  // 双击0刻度线，绿色归零
+                                line2Angle = 0  // 双击0刻度线，红色归零
                             } else {
-                                line2Angle = target  // 双击90/180/270刻度线，红色指向对应刻度
+                                line1Angle = target  // 双击其他刻度线，绿色指向对应刻度
                             }
                             clickCountInSequence = 0
                             needsDisplay = true
@@ -615,6 +719,10 @@ class ProtractorView: NSView {
             // 点击空白区域 - 拖动窗口，使用屏幕坐标
             isDraggingWindow = true
             windowDragStartPoint = NSEvent.mouseLocation  // 使用屏幕坐标
+
+            // 提升窗口级别以允许超出屏幕边界（绕过菜单栏约束）
+            window?.level = .screenSaver
+            window?.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -674,8 +782,7 @@ class ProtractorView: NSView {
         isDraggingLine2 = false
         stopDragging()
 
-        // 锚点吸附：检测指针是否接近边缘，如果是则调整窗口位置
-        adjustWindowForPointerVisibility()
+        // 不再自动调整窗口位置，允许指针超出屏幕边界
 
         needsDisplay = true
     }
@@ -758,6 +865,9 @@ class ProtractorView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         isDraggingWindow = false
+
+        // 恢复窗口级别
+        window?.level = .floating
     }
 
     override func mouseDragged(with event: NSEvent) {
