@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(which xcodegen || brew install xcodegen)",
+      "Bash(cd /Users/chenjun/Code/Protractor/Protractor && xcodegen generate)",
+      "Bash(xcodebuild -project Protractor.xcodeproj -scheme Protractor -configuration Debug build 2>&1)",
+      "Bash(open ~/Library/Developer/Xcode/DerivedData/Protractor-*/Build/Products/Debug/Protractor.app)",
+      "Bash(open -a \"Protractor\" 2>&1)",
+      "Bash(xcodegen generate && xcodebuild -project Protractor.xcodeproj -scheme Protractor -configuration Debug build 2>&1 | tail -20)",
+      "Bash(cd /Users/chenjun/Code/Protractor/Protractor && xcodegen generate && xcodebuild -project Protractor.xcodeproj -scheme Protractor -configuration Debug build 2>&1 | tail -30)",
+      "Bash(osascript -e 'tell application \"System Events\" to get name of every process whose background only is false')",
+      "Bash(log show --predicate 'process == \"Protractor\"' --last 1m 2>/dev/null | tail -30)",
+      "Bash(osascript -e 'tell application \"System Events\" to get name of every process where background only is false' | tr ',' '\\\\n' | grep -i protractor)",
+      "Bash(killall Protractor 2>/dev/null; open ~/Library/Developer/Xcode/DerivedData/Protractor-*/Build/Products/Debug/Protractor.app)",
+      "Bash(xcodebuild -project Protractor.xcodeproj -scheme Protractor -configuration Debug build)"
+    ]
+  }
+}

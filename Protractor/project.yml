@@ -1,0 +1,48 @@
+name: Protractor
+options:
+  bundleIdPrefix: com.protractor
+  deploymentTarget:
+    macOS: "12.0"
+  xcodeVersion: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "12.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    PRODUCT_NAME: Protractor
+
+targets:
+  Protractor:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        type: group
+    resources:
+      - path: Resources
+        type: group
+    settings:
+      base:
+        INFOPLIST_FILE: Resources/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.protractor.app
+        COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+        ENABLE_HARDENED_RUNTIME: NO
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleName: Protractor
+        CFBundleDisplayName: Protractor
+        CFBundleIdentifier: com.protractor.app
+        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.0"
+        CFBundlePackageType: APPL
+        CFBundleExecutable: Protractor
+        LSMinimumSystemVersion: "12.0"
+        NSPrincipalClass: NSApplication
+        NSMainStoryboardFile: ""
+        LSUIElement: true
+        NSHighResolutionCapable: true
