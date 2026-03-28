@@ -5,8 +5,8 @@ class ProtractorView: NSView {
     // MARK: - Properties
 
     // 角度相关
-    private var line1Angle: CGFloat = 45  // 0度线，初始45度
-    private var line2Angle: CGFloat = 45  // 另一条线，初始45度
+    private var line1Angle: CGFloat = 45  // 绿色指针，初始45度
+    private var line2Angle: CGFloat = 90  // 红色指针，初始90度
 
     // 拖拽状态
     private var isDraggingLine1 = false
@@ -15,7 +15,16 @@ class ProtractorView: NSView {
     private var windowDragStartPoint: NSPoint = .zero
 
     // 透明度相关
-    var baseAlpha: CGFloat = 0.8
+    var baseAlpha: CGFloat = 0.9  // 初始透明度，与循环数组一致
+
+    // 双击/三击检测
+    private var lastClickTime: Date = Date.distantPast
+    private var lastClickLine: Int = -1  // 0=line1绿, 1=line2红
+    private var clickCountInSequence: Int = 0
+    private var line1ExtendLevel: Int = 0  // 0=1x, 1=1.5x, 2=2x
+    private var line2ExtendLevel: Int = 0
+    private let normalLineLength: CGFloat = 180
+    private let extendMultipliers: [CGFloat] = [1.0, 1.5, 2.0]  // 延长倍数循环
 
     // 按钮
     private var transparencyButton: NSButton!
@@ -27,6 +36,9 @@ class ProtractorView: NSView {
     private let outerRadius: CGFloat = 200
     private let innerRadius: CGFloat = 120
     private let lineLength: CGFloat = 180
+
+    // 角度显示区域（用于点击检测）
+    private var angleDisplayRect: NSRect = .zero
 
     // MARK: - Initialization
 
@@ -219,22 +231,33 @@ class ProtractorView: NSView {
         let fillColor: NSColor
         let textColor: NSColor
 
-        if baseAlpha < 0.6 {
-            scaleColor = NSColor.black.withAlphaComponent(baseAlpha)
-            fillColor = NSColor.black.withAlphaComponent(baseAlpha * 0.1)
-            textColor = NSColor.black.withAlphaComponent(baseAlpha)
+        if baseAlpha < 1.0 {
+            // 半透明状态：根据baseAlpha决定颜色
+            if baseAlpha < 0.6 {
+                scaleColor = NSColor.black.withAlphaComponent(baseAlpha)
+                fillColor = NSColor.black.withAlphaComponent(baseAlpha * 0.1)
+                textColor = NSColor.black.withAlphaComponent(baseAlpha)
+            } else {
+                scaleColor = NSColor.white.withAlphaComponent(baseAlpha)
+                fillColor = NSColor.white.withAlphaComponent(baseAlpha * 0.1)
+                textColor = NSColor.white.withAlphaComponent(baseAlpha)
+            }
+            // 半透明背景
+            let bgAlpha = baseAlpha >= 0.5 ? 0.3 : baseAlpha * 0.1
+            let bgColor = baseAlpha < 0.6 ? NSColor.white.withAlphaComponent(bgAlpha) : NSColor.black.withAlphaComponent(bgAlpha)
+            context.setFillColor(bgColor.cgColor)
+            context.addArc(center: center, radius: outerRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
+            context.fillPath()
         } else {
-            scaleColor = NSColor.white.withAlphaComponent(baseAlpha)
-            fillColor = NSColor.white.withAlphaComponent(baseAlpha * 0.1)
-            textColor = NSColor.white.withAlphaComponent(baseAlpha)
+            // baseAlpha == 1.0：灰白色不透明背景，黑色刻度
+            scaleColor = NSColor.black
+            fillColor = NSColor.black.withAlphaComponent(0.1)
+            textColor = NSColor.black
+            let bgColor = NSColor(white: 0.95, alpha: 1.0)
+            context.setFillColor(bgColor.cgColor)
+            context.addArc(center: center, radius: outerRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
+            context.fillPath()
         }
-
-        // 绘制背景圆形（半透明背景应对复杂背景）
-        let bgAlpha = baseAlpha >= 0.5 ? 0.3 : baseAlpha * 0.1
-        let bgColor = baseAlpha < 0.6 ? NSColor.white.withAlphaComponent(bgAlpha) : NSColor.black.withAlphaComponent(bgAlpha)
-        context.setFillColor(bgColor.cgColor)
-        context.addArc(center: center, radius: outerRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-        context.fillPath()
 
         // 绘制外圈刻度（顺时针）
         drawOuterScale(context: context, center: center, scaleColor: scaleColor)
@@ -358,16 +381,30 @@ class ProtractorView: NSView {
         // 计算线条2的透明度（拖动时降低20%）
         let line2Alpha = isDraggingLine2 ? baseAlpha * 0.8 : baseAlpha
 
+        // 绘制圆心十字（始终最白或最黑，不透明度为1.0）
+        let crossSize: CGFloat = 10
+        let crossColor: NSColor = baseAlpha < 0.6 ? NSColor.black : NSColor.white
+        context.setStrokeColor(crossColor.cgColor)
+        context.setLineWidth(1)
+        context.move(to: CGPoint(x: center.x - crossSize, y: center.y))
+        context.addLine(to: CGPoint(x: center.x + crossSize, y: center.y))
+        context.move(to: CGPoint(x: center.x, y: center.y - crossSize))
+        context.addLine(to: CGPoint(x: center.x, y: center.y + crossSize))
+        context.strokePath()
+
         // 绘制0度参考线（顺时针刻度的0）
         // 实际显示需要考虑旋转
+        let currentLength1 = normalLineLength * extendMultipliers[line1ExtendLevel]
+        let currentLength2 = normalLineLength * extendMultipliers[line2ExtendLevel]
+
         let line1AngleRad = (line1Angle - 90) * .pi / 180
         let line1End = CGPoint(
-            x: center.x + lineLength * cos(line1AngleRad),
-            y: center.y + lineLength * sin(line1AngleRad)
+            x: center.x + currentLength1 * cos(line1AngleRad),
+            y: center.y + currentLength1 * sin(line1AngleRad)
         )
 
         context.setStrokeColor(NSColor.systemGreen.withAlphaComponent(baseAlpha).cgColor)
-        context.setLineWidth(4)
+        context.setLineWidth(2)
         context.setLineCap(.round)
         context.move(to: center)
         context.addLine(to: line1End)
@@ -376,25 +413,16 @@ class ProtractorView: NSView {
         // 绘制线条2
         let line2AngleRad = (line2Angle - 90) * .pi / 180
         let line2End = CGPoint(
-            x: center.x + lineLength * cos(line2AngleRad),
-            y: center.y + lineLength * sin(line2AngleRad)
+            x: center.x + currentLength2 * cos(line2AngleRad),
+            y: center.y + currentLength2 * sin(line2AngleRad)
         )
 
         context.setStrokeColor(NSColor.systemRed.withAlphaComponent(line2Alpha).cgColor)
-        context.setLineWidth(4)
+        context.setLineWidth(2)
         context.setLineCap(.round)
         context.move(to: center)
         context.addLine(to: line2End)
         context.strokePath()
-
-        // 绘制端点圆点
-        context.setFillColor(NSColor.systemGreen.withAlphaComponent(baseAlpha).cgColor)
-        context.addArc(center: line1End, radius: 6, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-        context.fillPath()
-
-        context.setFillColor(NSColor.systemRed.withAlphaComponent(line2Alpha).cgColor)
-        context.addArc(center: line2End, radius: 6, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-        context.fillPath()
     }
 
     private func drawAngleDisplay(context: CGContext, center: CGPoint) {
@@ -406,8 +434,8 @@ class ProtractorView: NSView {
 
         let text = String(format: "%.1f°", angle)
 
-        // 根据透明度决定文字颜色
-        let textColor: NSColor = baseAlpha < 0.6 ? .black : .white
+        // 根据透明度决定文字颜色：1.0用黑色，其他根据阈值判断
+        let textColor: NSColor = baseAlpha < 1.0 ? (baseAlpha < 0.6 ? .black : .white) : .black
 
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 24, weight: .bold),
@@ -418,13 +446,15 @@ class ProtractorView: NSView {
         let point = CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2 - 40)
 
         // 绘制背景（根据背景色选择合适的背景）
-        let bgColor: NSColor = baseAlpha < 0.6 ? NSColor.white.withAlphaComponent(0.8) : NSColor.black.withAlphaComponent(0.5)
+        let bgColor: NSColor = baseAlpha < 1.0 ? (baseAlpha < 0.6 ? NSColor.white.withAlphaComponent(0.8) : NSColor.black.withAlphaComponent(0.5)) : NSColor.black.withAlphaComponent(0.5)
         let bgRect = NSRect(
             x: point.x - 10,
             y: point.y - 5,
             width: size.width + 20,
             height: size.height + 10
         )
+        // 保存角度显示区域用于点击检测
+        angleDisplayRect = bgRect
         context.setFillColor(bgColor.cgColor)
         let path = CGPath(roundedRect: bgRect, cornerWidth: 8, cornerHeight: 8, transform: nil)
         context.addPath(path)
@@ -451,34 +481,137 @@ class ProtractorView: NSView {
     private var globalMonitor: Any?
     private var localMonitor: Any?
 
+    // MARK: - 工具函数
+
+    private func distanceToLineSegment(point: CGPoint, lineStart: CGPoint, lineEnd: CGPoint) -> CGFloat {
+        let dx = lineEnd.x - lineStart.x
+        let dy = lineEnd.y - lineStart.y
+        let lengthSquared = dx * dx + dy * dy
+
+        if lengthSquared == 0 {
+            return sqrt(pow(point.x - lineStart.x, 2) + pow(point.y - lineStart.y, 2))
+        }
+
+        var t = ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / lengthSquared
+        t = max(0, min(1, t))
+
+        let projection = CGPoint(
+            x: lineStart.x + t * dx,
+            y: lineStart.y + t * dy
+        )
+
+        return sqrt(pow(point.x - projection.x, 2) + pow(point.y - projection.y, 2))
+    }
+
+    // MARK: - 鼠标事件
+
     override func mouseDown(with event: NSEvent) {
         let location = convert(event.locationInWindow, from: nil)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
 
+        // 优先检查是否点击了角度显示区域（优先级最高）
+        if angleDisplayRect.contains(location) {
+            setAngleAction()
+            return
+        }
+
+        // 获取当前使用的线条长度
+        let currentLineLength1 = normalLineLength * extendMultipliers[line1ExtendLevel]
+        let currentLineLength2 = normalLineLength * extendMultipliers[line2ExtendLevel]
+
         // 计算指针端点位置
         let line1AngleRad = (line1Angle - 90) * .pi / 180
         let line1End = CGPoint(
-            x: center.x + lineLength * cos(line1AngleRad),
-            y: center.y + lineLength * sin(line1AngleRad)
+            x: center.x + currentLineLength1 * cos(line1AngleRad),
+            y: center.y + currentLineLength1 * sin(line1AngleRad)
         )
 
         let line2AngleRad = (line2Angle - 90) * .pi / 180
         let line2End = CGPoint(
-            x: center.x + lineLength * cos(line2AngleRad),
-            y: center.y + lineLength * sin(line2AngleRad)
+            x: center.x + currentLineLength2 * cos(line2AngleRad),
+            y: center.y + currentLineLength2 * sin(line2AngleRad)
         )
 
-        let dist1 = sqrt(pow(location.x - line1End.x, 2) + pow(location.y - line1End.y, 2))
-        let dist2 = sqrt(pow(location.x - line2End.x, 2) + pow(location.y - line2End.y, 2))
+        // 计算到线段的垂直距离（整条线都可拖动）
+        let dist1 = distanceToLineSegment(point: location, lineStart: center, lineEnd: line1End)
+        let dist2 = distanceToLineSegment(point: location, lineStart: center, lineEnd: line2End)
 
-        // 点击线条区域 - 拖动线条
+        // 判断点击的是哪条线
+        let clickedLine: Int
         if dist1 < lineHitRadius {
-            isDraggingLine1 = true
-            startLineDragging()
+            clickedLine = 0  // line1绿
         } else if dist2 < lineHitRadius {
-            isDraggingLine2 = true
-            startLineDragging()
+            clickedLine = 1  // line2红
         } else {
+            clickedLine = -1  // 空白区域
+        }
+
+        // 双击检测：300ms内的连续点击算作序列
+        let now = Date()
+        if clickedLine == lastClickLine && now.timeIntervalSince(lastClickTime) < 0.3 {
+            clickCountInSequence += 1
+        } else {
+            clickCountInSequence = 1
+            lastClickLine = clickedLine
+        }
+        lastClickTime = now
+
+        // 点击线条区域
+        if clickedLine == 0 || clickedLine == 1 {
+            // 双击 → 循环延长倍数：1x -> 1.5x -> 2x -> 1x
+            if clickCountInSequence == 2 {
+                if clickedLine == 0 {
+                    line1ExtendLevel = (line1ExtendLevel + 1) % extendMultipliers.count
+                } else {
+                    line2ExtendLevel = (line2ExtendLevel + 1) % extendMultipliers.count
+                }
+                clickCountInSequence = 0
+                adjustWindowForPointerVisibility()
+                needsDisplay = true
+                return
+            }
+
+            // 单击 → 开始拖动
+            if clickedLine == 0 {
+                isDraggingLine1 = true
+                startLineDragging()
+            } else {
+                isDraggingLine2 = true
+                startLineDragging()
+            }
+        } else {
+            // 空白区域点击
+            // 双击刻线：双击0刻度线绿色指针归零，双击90/180/270刻线红色指针指向对应刻度
+            if clickCountInSequence == 2 {
+                // 计算点击位置对应的角度
+                let dx = location.x - center.x
+                let dy = location.y - center.y
+                var clickAngle = atan2(dy, dx) * 180 / .pi + 90
+                if clickAngle < 0 { clickAngle += 360 }
+
+                // 检测是否点击在外圈刻度附近（在外圈半径附近）
+                let distFromCenter = sqrt(dx * dx + dy * dy)
+                let scaleHitRange: CGFloat = 30  // 刻度检测范围
+
+                if distFromCenter > outerRadius - scaleHitRange && distFromCenter < outerRadius + scaleHitRange {
+                    // 点击在外圈刻度附近，检测是否接近30度倍数的刻度
+                    let targetAngles: [CGFloat] = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]
+                    for target in targetAngles {
+                        if abs(clickAngle - target) < 15 || abs(clickAngle - target - 360) < 15 || abs(clickAngle - target + 360) < 15 {
+                            if target == 0 {
+                                line1Angle = 0  // 双击0刻度线，绿色归零
+                            } else {
+                                line2Angle = target  // 双击90/180/270刻度线，红色指向对应刻度
+                            }
+                            clickCountInSequence = 0
+                            needsDisplay = true
+                            return
+                        }
+                    }
+                }
+                clickCountInSequence = 0
+            }
+
             // 点击空白区域 - 拖动窗口，使用屏幕坐标
             isDraggingWindow = true
             windowDragStartPoint = NSEvent.mouseLocation  // 使用屏幕坐标
@@ -540,7 +673,87 @@ class ProtractorView: NSView {
         isDraggingLine1 = false
         isDraggingLine2 = false
         stopDragging()
+
+        // 锚点吸附：检测指针是否接近边缘，如果是则调整窗口位置
+        adjustWindowForPointerVisibility()
+
         needsDisplay = true
+    }
+
+    // 锚点吸附：当指针延长超出边界时，自动调整窗口位置使指针始终可见
+    private func adjustWindowForPointerVisibility() {
+        guard let window = window else { return }
+
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let currentLineLength1 = normalLineLength * extendMultipliers[line1ExtendLevel]
+        let currentLineLength2 = normalLineLength * extendMultipliers[line2ExtendLevel]
+
+        let line1AngleRad = (line1Angle - 90) * .pi / 180
+        let line1End = CGPoint(
+            x: center.x + currentLineLength1 * cos(line1AngleRad),
+            y: center.y + currentLineLength1 * sin(line1AngleRad)
+        )
+
+        let line2AngleRad = (line2Angle - 90) * .pi / 180
+        let line2End = CGPoint(
+            x: center.x + currentLineLength2 * cos(line2AngleRad),
+            y: center.y + currentLineLength2 * sin(line2AngleRad)
+        )
+
+        // 检查两个端点到屏幕边缘的距离，取最小值
+        let screenFrame = NSScreen.main?.visibleFrame ?? window.screen?.visibleFrame ?? window.frame
+        var windowFrame = window.frame
+
+        // 将端点转换为屏幕坐标
+        let line1ScreenEnd = CGPoint(
+            x: windowFrame.origin.x + line1End.x,
+            y: windowFrame.origin.y + line1End.y
+        )
+        let line2ScreenEnd = CGPoint(
+            x: windowFrame.origin.x + line2End.x,
+            y: windowFrame.origin.y + line2End.y
+        )
+
+        let padding: CGFloat = 20  // 端点需要保持在这个padding范围内可见
+
+        // 计算需要的调整量
+        var adjustX: CGFloat = 0
+        var adjustY: CGFloat = 0
+
+        // 检查line1端点
+        if line1ScreenEnd.x > screenFrame.maxX - padding {
+            adjustX = screenFrame.maxX - padding - line1ScreenEnd.x
+        } else if line1ScreenEnd.x < screenFrame.minX + padding {
+            adjustX = screenFrame.minX + padding - line1ScreenEnd.x
+        }
+        if line1ScreenEnd.y > screenFrame.maxY - padding {
+            adjustY = screenFrame.maxY - padding - line1ScreenEnd.y
+        } else if line1ScreenEnd.y < screenFrame.minY + padding {
+            adjustY = screenFrame.minY + padding - line1ScreenEnd.y
+        }
+
+        // 检查line2端点
+        if line2ScreenEnd.x > screenFrame.maxX - padding {
+            let adj = screenFrame.maxX - padding - line2ScreenEnd.x
+            if abs(adj) > abs(adjustX) { adjustX = adj }
+        } else if line2ScreenEnd.x < screenFrame.minX + padding {
+            let adj = screenFrame.minX + padding - line2ScreenEnd.x
+            if abs(adj) > abs(adjustX) { adjustX = adj }
+        }
+        if line2ScreenEnd.y > screenFrame.maxY - padding {
+            let adj = screenFrame.maxY - padding - line2ScreenEnd.y
+            if abs(adj) > abs(adjustY) { adjustY = adj }
+        } else if line2ScreenEnd.y < screenFrame.minY + padding {
+            let adj = screenFrame.minY + padding - line2ScreenEnd.y
+            if abs(adj) > abs(adjustY) { adjustY = adj }
+        }
+
+        // 应用调整
+        if adjustX != 0 || adjustY != 0 {
+            windowFrame.origin.x += adjustX
+            windowFrame.origin.y += adjustY
+            window.setFrame(windowFrame, display: true, animate: true)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -567,21 +780,26 @@ class ProtractorView: NSView {
         let location = convert(event.locationInWindow, from: nil)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
 
-        // 检查是否悬停在线条端点上（扩大吸附区域）
+        // 获取当前使用的线条长度
+        let currentLineLength1 = normalLineLength * extendMultipliers[line1ExtendLevel]
+        let currentLineLength2 = normalLineLength * extendMultipliers[line2ExtendLevel]
+
+        // 计算指针端点位置
         let line1AngleRad = (line1Angle - 90) * .pi / 180
         let line1End = CGPoint(
-            x: center.x + lineLength * cos(line1AngleRad),
-            y: center.y + lineLength * sin(line1AngleRad)
+            x: center.x + currentLineLength1 * cos(line1AngleRad),
+            y: center.y + currentLineLength1 * sin(line1AngleRad)
         )
 
         let line2AngleRad = (line2Angle - 90) * .pi / 180
         let line2End = CGPoint(
-            x: center.x + lineLength * cos(line2AngleRad),
-            y: center.y + lineLength * sin(line2AngleRad)
+            x: center.x + currentLineLength2 * cos(line2AngleRad),
+            y: center.y + currentLineLength2 * sin(line2AngleRad)
         )
 
-        let dist1 = sqrt(pow(location.x - line1End.x, 2) + pow(location.y - line1End.y, 2))
-        let dist2 = sqrt(pow(location.x - line2End.x, 2) + pow(location.y - line2End.y, 2))
+        // 计算到线段的垂直距离（整条线都显示手型）
+        let dist1 = distanceToLineSegment(point: location, lineStart: center, lineEnd: line1End)
+        let dist2 = distanceToLineSegment(point: location, lineStart: center, lineEnd: line2End)
 
         if dist1 < lineHitRadius || dist2 < lineHitRadius {
             NSCursor.openHand.set()

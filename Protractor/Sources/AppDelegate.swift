@@ -12,7 +12,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 800, height: 600)
         print("Screen frame: \(screenFrame)")
 
-        let windowSize: CGFloat = 500
+        let windowSize: CGFloat = 700
         let windowFrame = NSRect(
             x: (screenFrame.width - windowSize) / 2,
             y: (screenFrame.height - windowSize) / 2,
