@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		120CA08966BBC40CE56FDFC5 /* ProtractorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1556421C23E7456A0F5529 /* ProtractorWindow.swift */; };
 		7A29DE70837F29179137E62C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A82510DD54748E679AD3E563 /* AppDelegate.swift */; };
 		D1956112BD02BB89D742E1AA /* ProtractorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B79742149F0CCDC09D6CF50 /* ProtractorView.swift */; };
 		E20F1F904B9072E2A58E5622 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F77150EA3DFD8CBB77C3B8 /* main.swift */; };
@@ -16,6 +17,7 @@
 		032DEFD1B831291FFBC1B8DC /* Protractor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Protractor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B79742149F0CCDC09D6CF50 /* ProtractorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtractorView.swift; sourceTree = "<group>"; };
 		71F77150EA3DFD8CBB77C3B8 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		8E1556421C23E7456A0F5529 /* ProtractorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtractorWindow.swift; sourceTree = "<group>"; };
 		A82510DD54748E679AD3E563 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -42,6 +44,7 @@
 				A82510DD54748E679AD3E563 /* AppDelegate.swift */,
 				71F77150EA3DFD8CBB77C3B8 /* main.swift */,
 				0B79742149F0CCDC09D6CF50 /* ProtractorView.swift */,
+				8E1556421C23E7456A0F5529 /* ProtractorWindow.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -106,6 +109,7 @@
 			files = (
 				7A29DE70837F29179137E62C /* AppDelegate.swift in Sources */,
 				D1956112BD02BB89D742E1AA /* ProtractorView.swift in Sources */,
+				120CA08966BBC40CE56FDFC5 /* ProtractorWindow.swift in Sources */,
 				E20F1F904B9072E2A58E5622 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

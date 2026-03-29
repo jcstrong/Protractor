@@ -2,7 +2,7 @@ import Cocoa
 
 class AppDelegate: NSObject, NSApplicationDelegate {
 
-    var window: NSWindow!
+    var window: ProtractorWindow!
     var protractorView: ProtractorView!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -21,7 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         )
         print("Window frame: \(windowFrame)")
 
-        window = NSWindow(
+        window = ProtractorWindow(
             contentRect: windowFrame,
             styleMask: [.borderless, .fullSizeContentView],
             backing: .buffered,
